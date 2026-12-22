@@ -91,32 +91,39 @@ const backfillMedicineImportKeys = async (collection) => {
   }
 };
 
-const connectDB = async () => {
+const maintainMedicineIndexes = async (connection) => {
   try {
-    const conn = await mongoose.connect(process.env.MONGODB_URI);
-
-    console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
-    console.log(`📦 Database: ${conn.connection.name}`);
-
-    try {
-      const collection = conn.connection.db.collection('medicines');
-      const indexes = await collection.indexes();
-      const legacyNameIndex = indexes.find(
-        (idx) => idx.name === 'name_1' && idx.unique,
-      );
-      if (legacyNameIndex) {
-        await collection.dropIndex('name_1');
-        console.log('ℹ️ Dropped legacy unique index: medicines.name_1');
-      }
-
-      await backfillMedicineImportKeys(collection);
-      await Medicine.syncIndexes();
-    } catch (indexError) {
-      console.warn(`⚠️ Medicine index sync warning: ${indexError.message}`);
+    const collection = connection.db.collection('medicines');
+    const indexes = await collection.indexes();
+    const legacyNameIndex = indexes.find(
+      (idx) => idx.name === 'name_1' && idx.unique,
+    );
+    if (legacyNameIndex) {
+      await collection.dropIndex('name_1');
+      console.log('ℹ️ Dropped legacy unique index: medicines.name_1');
     }
-  } catch (error) {
-    console.error(`❌ DB Connection Failed: ${error.message}`);
-    setTimeout(connectDB, 5000); // retry after 5s
+
+    await backfillMedicineImportKeys(collection);
+    await Medicine.syncIndexes();
+  } catch (indexError) {
+    console.warn(`⚠️ Medicine index sync warning: ${indexError.message}`);
+  }
+};
+
+// Resolves once MongoDB is connected, retrying every 5 s. Index maintenance
+// runs afterwards in the background so it never delays the first request.
+const connectDB = async () => {
+  for (;;) {
+    try {
+      const conn = await mongoose.connect(process.env.MONGODB_URI);
+      console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
+      console.log(`📦 Database: ${conn.connection.name}`);
+      maintainMedicineIndexes(conn.connection);
+      return conn;
+    } catch (error) {
+      console.error(`❌ DB Connection Failed: ${error.message}`);
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+    }
   }
 };
 
