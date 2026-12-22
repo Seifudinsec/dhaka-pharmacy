@@ -11,6 +11,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import AppIcon from "../components/common/AppIcon";
 import FullScreenLoader from "../components/common/FullScreenLoader";
+import { wakeServer } from "../utils/api";
 
 const demoAccounts = [
   { label: "Administrator", username: "demo-admin", password: "DemoAdmin2026!" },
@@ -28,9 +29,27 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [showPass, setShowPass] = useState(false);
 
+  const [slow, setSlow] = useState(false);
+
   useEffect(() => {
     if (isAuthenticated) navigate("/");
   }, [isAuthenticated, navigate]);
+
+  // Start waking the API as soon as the page opens, so it is ready by the
+  // time the form is filled in.
+  useEffect(() => {
+    wakeServer();
+  }, []);
+
+  // After a few seconds of signing in, explain the wait instead of a bare spinner.
+  useEffect(() => {
+    if (!loading) {
+      setSlow(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(timer);
+  }, [loading]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -45,7 +64,14 @@ export default function LoginPage() {
 
   return (
     <main className="login-experience">
-      <FullScreenLoader visible={loading} text="Signing you in..." />
+      <FullScreenLoader
+        visible={loading}
+        text={
+          slow
+            ? "Starting the server. The first sign-in after a quiet spell can take up to a minute."
+            : "Signing you in..."
+        }
+      />
 
       <section className="login-visual" aria-label="Dhaka Pharmacy">
         <img

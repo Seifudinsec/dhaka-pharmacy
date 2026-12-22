@@ -1,4 +1,5 @@
 import axios from "axios";
+import { shouldEndSession } from "./http";
 
 const api = axios.create({
   baseURL: process.env.REACT_APP_API_URL || "/api",
@@ -18,11 +19,12 @@ api.interceptors.request.use(
   (error) => Promise.reject(error),
 );
 
-// Handle 401 globally — redirect to login
+// An expired session sends the user back to the login page. A 401 from the
+// login request itself is a wrong password and is shown on the form instead.
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    if (shouldEndSession(error)) {
       sessionStorage.removeItem("dhaka_token");
       sessionStorage.removeItem("dhaka_user");
       window.location.href = "/login";
@@ -30,5 +32,9 @@ api.interceptors.response.use(
     return Promise.reject(error);
   },
 );
+
+// Wakes a sleeping API (free hosting) without blocking the page.
+export const wakeServer = () =>
+  api.get("/health", { timeout: 90000 }).catch(() => {});
 
 export default api;

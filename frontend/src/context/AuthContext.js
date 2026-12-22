@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from "react";
+import { withRetry } from "../utils/http";
 import api from "../utils/api";
 
 const AuthContext = createContext(null);
@@ -55,7 +56,9 @@ export const AuthProvider = ({ children }) => {
   const login = useCallback(async (username, password) => {
     setLoading(true);
     try {
-      const { data } = await api.post("/auth/login", { username, password });
+      const { data } = await withRetry(() =>
+        api.post("/auth/login", { username, password }, { timeout: 90000 }),
+      );
       if (data.success) {
         const authenticatedUser = {
           ...data.user,
@@ -70,7 +73,11 @@ export const AuthProvider = ({ children }) => {
     } catch (err) {
       return {
         success: false,
-        message: err.response?.data?.message || "Login failed.",
+        message:
+          err.response?.data?.message ||
+          (err.response
+            ? "Login failed."
+            : "The server didn't answer. Check your connection and try again."),
       };
     } finally {
       setLoading(false);
